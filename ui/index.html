@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Họp đầu ngày</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #ffffff; --card: #f6f7f4; --ink: #1b1d1a; --soft: #5a6056; --line: #868d80;
+    --main: #1f6b3a; --on-main: #ffffff; --stuck: #a3300b; --stuck-bg: #fdeee7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161815; --card: #20231f; --ink: #eef1ea; --soft: #b0b7a9; --line: #7d8576;
+      --main: #8fdca6; --on-main: #10240f; --stuck: #ffb395; --stuck-bg: #3a2219;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; }
+  h1 { margin: 0; font-size: 24px; line-height: 1.3; }
+  h2 { margin: 0; font-size: 18px; line-height: 1.4; }
+  p { margin: 0; }
+  .soft { color: var(--soft); }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 16px 0; }
+  .bar h2 { min-width: 190px; }
+  button { min-height: 44px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+  button:hover:not(:disabled) { background: var(--card); }
+  button:active:not(:disabled) { transform: translateY(1px); }
+  button:disabled { opacity: .5; cursor: default; }
+  button.main { border-color: var(--main); background: var(--main); color: var(--on-main); font-weight: 600; }
+  button.main:hover:not(:disabled) { background: var(--main); filter: brightness(1.1); }
+  :focus-visible { outline: 3px solid var(--main); outline-offset: 2px; }
+  .cols { display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: 24px; align-items: start; }
+  .cols.past { grid-template-columns: minmax(0, 1fr); }
+  .mine { display: grid; gap: 12px; padding: 16px; border-radius: 8px; background: var(--card); }
+  label { display: grid; gap: 4px; font-weight: 600; }
+  textarea { width: 100%; min-height: 72px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; font-weight: 400; resize: vertical; }
+  .team { display: grid; gap: 12px; }
+  article { padding: 12px 16px; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
+  article h3 { margin: 0 0 4px; font-size: 16px; }
+  dl { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 4px 12px; margin: 0; }
+  dt { color: var(--soft); }
+  dd { margin: 0; white-space: pre-wrap; }
+  .stuck { padding: 4px 8px; border-radius: 4px; background: var(--stuck-bg); color: var(--stuck); font-weight: 600; }
+  #error { margin: 12px 0; color: var(--stuck); font-weight: 600; }
+  #error:empty { display: none; }
+  @media (max-width: 760px) {
+    body { padding: 16px; }
+    .cols { grid-template-columns: minmax(0, 1fr); }
+    .bar h2 { width: 100%; min-width: 0; }
+    dl { grid-template-columns: minmax(0, 1fr); }
+    dd + dt { margin-top: 4px; }
+  }
+</style>
+<main>
+  <h1>Họp đầu ngày</h1>
+  <p class="soft">Ghi việc của bạn rồi bấm Lưu trước giờ họp. Cả nhóm cùng thấy.</p>
+  <div class="bar">
+    <h2 id="day" aria-live="polite"></h2>
+    <button id="prev" type="button">Ngày trước</button>
+    <button id="next" type="button">Ngày sau</button>
+    <button id="now" type="button">Về hôm nay</button>
+  </div>
+  <p id="error" role="alert"></p>
+  <div class="cols" id="cols">
+    <section class="mine" id="mine" aria-labelledby="mine-title">
+      <h2 id="mine-title">Phần của bạn</h2>
+      <label>Đã xong<textarea id="done" maxlength="600"></textarea></label>
+      <label>Hôm nay<textarea id="today" maxlength="600"></textarea></label>
+      <label>Đang kẹt<textarea id="stuck" maxlength="600" placeholder="Để trống nếu không kẹt gì"></textarea></label>
+      <button class="main" id="save" type="button" disabled>Lưu</button>
+      <p class="soft" id="state" role="status"></p>
+    </section>
+    <section class="team" aria-labelledby="team-title">
+      <h2 id="team-title">Cả nhóm</h2>
+      <p class="soft" id="missing"></p>
+      <div class="team" id="list"><p class="soft">Đang tải…</p></div>
+      <div><button id="copy" type="button" hidden>Chép bản tóm tắt</button></div>
+      <textarea id="text" readonly hidden rows="8" aria-label="Bản tóm tắt"></textarea>
+    </section>
+  </div>
+</main>
+<script>
+  // Cầu nối với bow, chép nguyên từ extension mẫu.
+  const bow=(op,args={})=>new Promise((ok,no)=>{if(parent===self)return no(new Error("Mở trang này trong bow"));const id=Math.random().toString(36).slice(2);const on=e=>{if(!e.data||e.data.bowReply!==id)return;removeEventListener("message",on);e.data.error?no(new Error(e.data.error)):ok(e.data.value)};addEventListener("message",on);parent.parent.postMessage({bow:op,id,args},"*")});
+
+  const $ = (id) => document.getElementById(id);
+  const KEEP = 14; // số ngày giữ lại
+  const FIELDS = ['done', 'today', 'stuck'];
+  const LABEL = { done: 'Đã xong', today: 'Hôm nay', stuck: 'Đang kẹt' };
+  const pad = (n) => String(n).padStart(2, '0');
+  /** Ngày theo lịch ở máy người xem, lùi `back` ngày. */
+  const dateOf = (back) => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate() - back); };
+  const keyOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  // 14 ô xoay vòng cho mỗi người: ngày mới ghi đè ngày cũ nhất, nên kho không bao giờ đầy. Mỗi người ghi khoá riêng, không đè nhau.
+  const slotOf = (d) => Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5) % KEEP;
+  const cell = (d, name) => `${slotOf(d)}/${name.slice(0, 60)}`;
+
+  let me = '';
+  let items = {};
+  let back = 0;
+  let dirty = false;
+
+  const entriesOn = (day) => Object.values(items)
+    .filter((i) => i.value && i.value.day === day)
+    .map((i) => ({ name: i.by, ...i.value }))
+    .sort((a, b) => Boolean(b.stuck) - Boolean(a.stuck) || a.name.localeCompare(b.name, 'vi'));
+
+  function fillMine() {
+    const day = keyOf(dateOf(0));
+    const all = Object.values(items).filter((i) => i.by === me && i.value).map((i) => i.value).sort((a, b) => b.day.localeCompare(a.day));
+    const saved = all.find((v) => v.day === day);
+    const last = all.find((v) => v.day < day);
+    const from = saved ?? { done: last?.today ?? '', today: '', stuck: last?.stuck ?? '' };
+    for (const f of FIELDS) $(f).value = from[f] ?? '';
+    $('state').textContent = saved ? 'Đã lưu. Sửa rồi lưu lại được.' : last ? 'Lấy sẵn từ lần ghi trước, chưa lưu.' : '';
+    dirty = false;
+  }
+
+  function draw() {
+    const date = dateOf(back);
+    const day = keyOf(date);
+    const names = date.toLocaleDateString('vi-VN', { weekday: 'long', day: 'numeric', month: 'numeric' });
+    $('day').textContent = back === 0 ? `Hôm nay, ${names}` : names.charAt(0).toUpperCase() + names.slice(1);
+    $('prev').disabled = back >= KEEP - 1;
+    $('next').disabled = back === 0;
+    $('now').hidden = back === 0;
+    $('mine').hidden = back !== 0;
+    $('cols').classList.toggle('past', back !== 0);
+    if (!dirty) fillMine();
+
+    const list = entriesOn(day);
+    const wrote = new Set(list.map((e) => e.name));
+    const known = [...new Set(Object.values(items).map((i) => i.by))];
+    const missing = known.filter((n) => !wrote.has(n)).sort((a, b) => a.localeCompare(b, 'vi'));
+    $('missing').textContent = list.length && missing.length ? `Chưa ghi: ${missing.join(', ')}` : '';
+    $('list').replaceChildren(...(list.length ? list.map(card) : [note(back ? 'Ngày này không ai ghi.' : 'Chưa ai ghi. Bạn ghi trước đi.')]));
+    $('copy').hidden = !list.length;
+    $('text').value = summary(names, list, missing);
+  }
+  function note(text) { const p = document.createElement('p'); p.className = 'soft'; p.textContent = text; return p; }
+  function card(e) {
+    const box = document.createElement('article');
+    const who = document.createElement('h3');
+    who.textContent = e.name;
+    const rows = document.createElement('dl');
+    for (const f of ['stuck', 'today', 'done']) {
+      if (!e[f]) continue;
+      const dt = document.createElement('dt');
+      const dd = document.createElement('dd');
+      dt.textContent = LABEL[f];
+      dd.textContent = e[f];
+      if (f === 'stuck') dd.className = 'stuck';
+      rows.append(dt, dd);
+    }
+    box.append(who, rows);
+    return box;
+  }
+  const summary = (title, list, missing) => [
+    `Họp đầu ngày, ${title}`,
+    ...list.map((e) => [`\n${e.name}`, ...['stuck', 'today', 'done'].filter((f) => e[f]).map((f) => `- ${LABEL[f]}: ${e[f].replace(/\n+/g, '; ')}`)].join('\n')),
+    ...(missing.length ? [`\nChưa ghi: ${missing.join(', ')}`] : []),
+  ].join('\n');
+
+  async function load() {
+    const [who, data] = await Promise.all([bow('me'), bow('data.get')]);
+    me = who.name;
+    items = data.items;
+    draw();
+    $('save').disabled = false;
+  }
+  async function run(work) {
+    $('error').textContent = '';
+    try { await work(); } catch (e) { $('error').textContent = e.message; }
+  }
+
+  for (const f of FIELDS) $(f).oninput = () => { dirty = true; $('state').textContent = 'Chưa lưu.'; };
+  $('save').onclick = () => run(async () => {
+    const value = Object.fromEntries(FIELDS.map((f) => [f, $(f).value.trim()]));
+    if (!FIELDS.some((f) => value[f])) throw new Error('Ghi ít nhất một ô rồi lưu.');
+    const date = dateOf(0);
+    $('save').disabled = true;
+    $('save').textContent = 'Đang lưu…';
+    try {
+      await bow('data.set', { key: cell(date, me), value: { day: keyOf(date), ...value } });
+      dirty = false;
+      await load();
+    } finally {
+      $('save').disabled = false;
+      $('save').textContent = 'Lưu';
+    }
+  });
+  const go = (to) => { back = to; $('text').hidden = true; $('copy').textContent = 'Chép bản tóm tắt'; draw(); };
+  $('prev').onclick = () => go(back + 1);
+  $('next').onclick = () => go(back - 1);
+  $('now').onclick = () => go(0);
+  $('copy').onclick = () => {
+    $('text').hidden = false;
+    $('text').select();
+    $('copy').textContent = document.execCommand('copy') ? 'Đã chép' : 'Bấm Ctrl+C hoặc ⌘C để chép';
+  };
+
+  run(load);
+  // Người khác ghi thì tự hiện. Đang gõ dở thì ô của mình giữ nguyên.
+  setInterval(() => { if (!document.hidden) run(load); }, 60000);
+</script>
+</html>

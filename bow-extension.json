@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "id": "bow-t.hop-dau-ngay",
   "name": { "vi": "Họp đầu ngày", "en": "Daily standup" },
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": {
     "vi": "Mỗi người ghi việc đã xong, việc hôm nay và chỗ đang kẹt trước giờ họp. Cả nhóm cùng thấy.",
     "en": "Everyone writes what is done, what is next and what is stuck before the standup. The whole team sees it."
